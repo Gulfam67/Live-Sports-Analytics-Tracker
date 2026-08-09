@@ -1,0 +1,105 @@
+\# Project Notes (raw — will become README.md later)
+
+
+
+\## Phase 1 — Setup
+
+\- SQLite vs CSV: SQLite pushes the "no duplicate rows" guarantee down into
+
+&#x20; the database layer itself (PRIMARY KEY / UNIQUE constraint + INSERT OR IGNORE),
+
+&#x20; instead of hand-rolling dedupe logic in Python every run. CSVs require loading
+
+&#x20; the whole file into memory and rewriting it to safely dedupe — no native
+
+&#x20; "insert if not exists" at the row level.
+
+\- .gitignore: excluded .env (secrets), venv/ (environment, not code),
+
+&#x20; \_\_pycache\_\_/ and \*.pyc (Python's compiled cache, not source).
+
+\- Verified .gitignore actually works by checking `git status` shows only
+
+&#x20; intended files staged — writing the file isn't enough, you have to confirm it.
+
+\- pandas 3.0.5 installed (newer than most tutorials assume — watch for
+
+&#x20; syntax differences vs pandas 2.x docs online).
+
+## Phase 2 — API auth surprise
+- The project plan assumed balldontlie required no API key — this changed.
+  As of 2026, balldontlie requires an API key on ALL requests (free tier still
+  exists, just needs signup), and the URL structure changed from
+  /v1/games to /nba/v1/games (sport-scoped paths, since they expanded
+  beyond NBA).
+- Lesson: API docs/tutorials go stale. Always verify against the current
+  official docs before assuming a plan written months ago still holds.
+- Debugging note: a 401 response body often isn't valid JSON, so calling
+  response.json() on it throws a confusing second error on top of the real
+  one. Always check response.status_code before parsing .json().
+
+## Phase 2 — First successful call, data shape observations
+- Endpoint: GET https://api.balldontlie.io/nba/v1/games (auth required via
+  Authorization header)
+- With no query params, the API returns its OLDEST records first (games from
+  Nov 1946) rather than defaulting to recent/today. Must explicitly pass
+  date or season filters to get current data.
+- Data quality note: some historical games show 0-0 scores, likely
+  postponed/no-result entries rather than real final scores -- something
+  to filter or flag, not treat as real data.
+- Some early-era teams (1946-47 season) have blank conference/division
+  fields since that league structure didn't exist yet.
+
+## Phase 2 — Schema design decision
+- Used the API's own `id` field as the SQLite PRIMARY KEY (game_id), rather
+  than a composite key like (date, home_team, away_team).
+- Reasoning: composite keys built from text fields are fragile (name
+  formatting drift, e.g. "LA Lakers" vs "Los Angeles Lakers") and this
+  API already guarantees uniqueness via `id`. Prefer the source's own
+  identifier over deriving your own whenever one is available.
+- Decision: keep 0-0 / postponed games in the DB as-is at ingestion time;
+  filter them out later at the analysis/query stage instead of silently
+  dropping data during fetch. Keeps ingestion "dumb" and reliable.
+
+## Phase 3 — Append-only fetch: verified working
+- Built fetch_data.py: pulls games from balldontlie for a date range,
+  inserts via `INSERT OR IGNORE` keyed on game_id (PRIMARY KEY).
+- Verification test: ran the script twice in a row, unchanged.
+  Run 1: fetched 80 games, inserted 80 (empty table, everything new).
+  Run 2: fetched 80 games, inserted 0 (all already present, correctly
+  ignored via the PRIMARY KEY constraint).
+- This is the core engineering proof of the project: safe to run on a
+  recurring schedule without ever creating duplicate rows, because the
+  database enforces uniqueness at the schema level rather than relying
+  on hand-rolled dedup logic in Python.
+- cursor.rowcount after INSERT OR IGNORE returns 1 for an actual insert,
+  0 for a skipped duplicate -- that's how "new rows added" is counted
+  honestly rather than just trusting len(games).
+
+## Phase 3 — Rolling lookback window design
+- fetch_data.py fetches a rolling 3-day window (today - 3 days -> today)
+  on every run, rather than tracking a "last fetched" checkpoint.
+- Why: API calls are cheap/generous rate limit, and INSERT OR IGNORE
+  already makes re-fetching overlapping days free (duplicates silently
+  skipped). Avoids the complexity/fragility of maintaining external
+  state (a checkpoint file) to solve a problem that isn't actually costly.
+- Known limitation: INSERT OR IGNORE will NOT update a row if a game's
+  status changes after first insert (e.g. "in progress" -> "Final" on a
+  later run) -- because game_id already exists, the whole incoming row
+  is skipped, stale status and all. Accepted as a known edge case for
+  this project's scope; a real production pipeline would likely use
+  INSERT OR REPLACE or an explicit UPDATE for changed statuses.
+
+## Phase 3 — Offseason edge case
+- Ran fetch_data.py during the NBA offseason (August) with the rolling
+  3-day window: correctly returned 0 games fetched, 0 inserted. Not a
+  bug -- there simply are no games in this date range right now.
+- This is a real edge case a scheduled pipeline needs to handle
+  gracefully: "zero new data" is a valid, expected outcome sometimes,
+  not always an error. The script's logging (run_log.txt) makes this
+  visible/auditable rather than silent.
+- Practical implication: to see the pipeline actually accumulate data
+  day over day (Phase 4 goal), either wait for preseason games to start
+  trickling in, or temporarily test against a known in-season historical
+  date range to prove the automation works, then switch back to live
+  dates once the season starts.
