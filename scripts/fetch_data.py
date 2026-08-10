@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import requests
+import time
 from datetime import date, timedelta, datetime
 from dotenv import load_dotenv
 
@@ -11,18 +12,41 @@ DB_PATH = "data/sports_tracker.db"
 LOG_PATH = "scripts/run_log.txt"
 
 
+
+
 def fetch_games(start_date, end_date):
     url = "https://api.balldontlie.io/nba/v1/games"
     headers = {"Authorization": API_KEY}
-    params = {"start_date": start_date, "end_date": end_date, "per_page": 100}
 
-    response = requests.get(url, headers=headers, params=params)
+    all_games = []
+    cursor = None
 
-    if response.status_code != 200:
-        print("API request failed:", response.status_code, response.text)
-        return []
+    while True:
+        params = {"start_date": start_date, "end_date": end_date, "per_page": 100}
+        if cursor:
+            params["cursor"] = cursor
 
-    return response.json()["data"]
+        response = requests.get(url, headers=headers, params=params)
+
+        if response.status_code == 429:
+            print("Rate limited — waiting 10 seconds before retrying...")
+            time.sleep(10)
+            continue
+
+        if response.status_code != 200:
+            print("API request failed:", response.status_code, response.text)
+            break
+
+        payload = response.json()
+        all_games.extend(payload["data"])
+
+        cursor = payload["meta"].get("next_cursor")
+        if not cursor:
+            break
+
+        time.sleep(1)  # small pause between successful requests too, to avoid tripping the limit again
+
+    return all_games
 
 
 def insert_games(games):

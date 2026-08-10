@@ -3,3 +3,6 @@
 2026-08-10 10:50:19 | fetched=0 | inserted=0
 2026-08-10 10:50:40 | fetched=0 | inserted=0
 2026-08-10 10:51:05 | fetched=0 | inserted=0
+2026-08-10 11:00:12 | fetched=100 | inserted=20
+2026-08-10 11:02:40 | fetched=500 | inserted=400
+2026-08-10 11:06:32 | fetched=1322 | inserted=822

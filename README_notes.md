@@ -126,3 +126,19 @@
   confirming a new timestamped line appeared in run_log.txt --
   proof the scheduled execution path (not just manual terminal runs)
   works end-to-end.
+
+  ## Phase 3/4 — Rate limiting during backfill
+- Backfilling a full season (1,300+ games across 13+ pages of cursor
+  pagination) hit the API's per-minute rate limit (HTTP 429) repeatedly.
+- Solved with two complementary strategies:
+  1. Proactive: 1-second pause between successful page requests, to
+     reduce the chance of tripping the limit at all.
+  2. Reactive: on a 429 response, wait 10 seconds and retry the SAME
+     request (via `continue`, not `break`) rather than skipping or
+     restarting the whole fetch -- no data lost, no duplicate pages
+     requested.
+- Result: backfill completed successfully despite 10 rate-limit hits
+  along the way, recovering automatically each time.
+- This is a realistic production concern -- any pipeline pulling
+  meaningful volume from a free-tier API needs to handle throttling
+  gracefully rather than assuming every request succeeds.
