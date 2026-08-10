@@ -142,3 +142,47 @@
 - This is a realistic production concern -- any pipeline pulling
   meaningful volume from a free-tier API needs to handle throttling
   gracefully rather than assuming every request succeeds.
+
+  ## Dataset snapshot (after Phase 3/4 backfill)
+- 1,322 games covering 2025-10-21 through 2026-06-13 (full 2025-26 NBA
+  season, preseason through playoffs/Finals).
+- Ongoing: Task Scheduler runs fetch_data.py daily with a rolling 3-day
+  window to pick up new games as the next season begins.
+
+  ## Phase 5 — Home vs Away split (first analysis query)
+- Used UNION ALL to reshape the games table from "one row per game" into
+  "one row per team-game" (each game contributes a home-perspective row
+  and an away-perspective row), since the raw schema has home/away teams
+  in separate columns but analysis needs a per-team view.
+- Wrapped in a CTE (WITH ... AS) for readability, then GROUP BY team,
+  location with CASE WHEN + SUM to count wins/losses.
+- Filtered WHERE status = 'Final' to exclude postponed/0-0 games at the
+  analysis stage (per the Phase 2 decision to keep ingestion "dumb" and
+  filter at query time instead).
+- Insight: home-court advantage is visible directly in the data --
+  most teams have a notably better home record than away record
+  (e.g. Cavaliers 33-17 home vs 27-23 away).
+
+  ## Phase 5 — Rolling 5-game form (window functions)
+- Used SQL window functions (SUM(...) OVER (PARTITION BY team ORDER BY
+  date ROWS BETWEEN 4 PRECEDING AND CURRENT ROW)) to compute each team's
+  win count over their trailing 5 games, without collapsing individual
+  game rows the way GROUP BY would.
+- Verified correctness by hand-checking a real team's (Celtics) row-by-row
+  output: wins_last_5 never exceeded 5, and only ever changed by +/-1
+  between consecutive games -- confirming the sliding window logic
+  (drop oldest game, add newest) behaves as expected.
+- This is exactly the kind of query that's impossible on a one-time
+  static CSV snapshot -- it only means something because the data
+  accumulated chronologically over a real season.
+
+  ## Phase 5 — Scoring trend (10-game rolling average)
+- Reused the window-function pattern from the rolling-form query, swapping
+  SUM(is_win) for AVG(team_score) and widening the window to 10 games
+  (vs. 5 for win/loss form) -- scoring has more game-to-game variance than
+  win/loss outcomes, so a slightly longer window produces a smoother,
+  more readable trend line.
+- Verified by inspecting one team's output: single outlier games (e.g. a
+  147-point outburst) nudge the rolling average without causing large
+  jumps -- confirms the averaging is dampening noise as intended, not
+  just tracking the raw score.
