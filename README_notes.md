@@ -103,3 +103,26 @@
   trickling in, or temporarily test against a known in-season historical
   date range to prove the automation works, then switch back to live
   dates once the season starts.
+
+  ## Phase 4 — Task Scheduler + venv gotcha
+- `where python` revealed 3 different Python installs on the system
+  (venv, system Python 3.12, Windows Store stub). Task Scheduler doesn't
+  activate venvs -- it runs whatever program path you give it explicitly.
+- Had to point Task Scheduler directly at the venv's python.exe
+  (venv\Scripts\python.exe), not just "python", or the scheduled run
+  would use system Python and fail with ModuleNotFoundError since
+  requests/pandas/python-dotenv aren't installed there.
+
+  ## Phase 4 — Task Scheduler automation: verified working
+- Configured a Windows Task Scheduler task pointing explicitly at the
+  venv's python.exe (not system Python) with:
+  - Program: venv\Scripts\python.exe
+  - Arguments: scripts\fetch_data.py
+  - Start in: project root (critical -- makes relative paths like
+    data/sports_tracker.db resolve correctly; this field is hidden by
+    default in the "Create Basic Task" wizard and needs to be set via
+    the full task Properties > Actions > Edit dialog)
+- Verified by manually triggering "Run" from Task Scheduler and
+  confirming a new timestamped line appeared in run_log.txt --
+  proof the scheduled execution path (not just manual terminal runs)
+  works end-to-end.
