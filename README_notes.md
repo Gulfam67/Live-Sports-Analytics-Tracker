@@ -186,3 +186,66 @@
   147-point outburst) nudge the rolling average without causing large
   jumps -- confirms the averaging is dampening noise as intended, not
   just tracking the raw score.
+
+  ## Phase 6 — Dashboard design
+- Used a structured design guide (colors, layout, chart types) before
+  opening Power BI, rather than winging the visual design -- kept the
+  "sports-energy" style disciplined for a recruiter audience (2 accent
+  colors: orange=home, blue=away, used consistently across every chart).
+- Data path: SQL queries -> pandas -> CSV export -> Power BI import
+  (SQLite doesn't have a first-class Power BI connector without ODBC
+  setup, so CSV export was the simpler choice for this project's scope).
+
+  ## Phase 6 — Dashboard KPI cards verified against source data
+- Built 4 KPI cards in Power BI (Total Games Tracked, Teams Tracked,
+  Season Start, Season End) sourced from the games_raw CSV export.
+- Cross-checked all 4 numbers against the Phase 5 SQL verification
+  query results (1,322 games, 30 teams, 2025-10-21 to 2026-06-13) --
+  exact match, confirming the SQLite -> CSV -> Power BI pipeline
+  doesn't lose or corrupt data at any step.
+
+  ## Phase 6 — Page background fix
+- Power BI's theme JSON applied the dark card/panel background correctly
+  but left the page canvas itself white by default. Had to explicitly
+  set Canvas background color (Format page, no visual selected) to
+  match the theme's #0F1115 -- otherwise the dark KPI cards looked like
+  disconnected boxes floating on a blank white page rather than a
+  cohesive dark dashboard.
+
+  ## Phase 6 — Home/away color convention enforced
+- Power BI auto-assigns series colors alphabetically by default (away
+  before home), which put them backwards from the design guide's
+  intended orange=home / blue=away convention. Fixed via Format visual
+  -> Columns -> Colors, overriding each series explicitly.
+- Consistency matters here specifically because the whole dashboard
+  relies on a reader learning "orange=home, blue=away" once and
+  applying that instantly to every other chart -- an inconsistent
+  chart breaks that shortcut.
+
+  ## Phase 6 — DAX measure: "latest value per group" pattern
+- Needed to show each team's CURRENT rolling 5-game form on the League
+  Overview chart, but the rolling_form CSV has one row per team per
+  game across the whole season -- a naive SUM/AVERAGE aggregation in
+  Power BI would produce meaningless numbers.
+- Solved with a DAX measure combining CALCULATE + ALLEXCEPT to find
+  each team's max date (ignoring any other active filters except the
+  team itself), then a second CALCULATE filtering to exactly that row
+  to extract its wins_last_5 value.
+- This is the "latest value per group" pattern -- common in BI tools
+  when you have a time-series table but need a single current snapshot
+  per category. Chose to solve it in DAX (rather than a separate SQL
+  query) specifically to build real DAX skill, even though a SQL
+  "latest row per team" query would have been simpler.
+
+  ## Phase 6 — Page 1 complete: League Overview
+- Built all 4 sections per the design guide wireframe: KPI cards
+  (games/teams/date range), Home vs Away Wins chart, Current Form
+  chart (DAX-driven), Team Comparison table with Win % data bars.
+- Learned that clicking a data point/row in one visual cross-filters
+  other visuals on the same page by default (Power BI's built-in
+  interactivity) -- useful behavior for an interactive dashboard, but
+  worth remembering when reviewing/screenshotting so a filtered state
+  doesn't get mistaken for a bug.
+- Cross-filtering is actually a feature worth highlighting in the
+  README/demo: clicking a team in the table highlights their bars in
+  both charts automatically, no extra code needed -- built into Power BI.

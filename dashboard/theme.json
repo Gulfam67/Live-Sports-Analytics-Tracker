@@ -1,0 +1,27 @@
+{
+  "name": "NBA Analytics Tracker - Sports Energy",
+  "dataColors": [
+    "#FF6B35",
+    "#3D9DF6",
+    "#FFC93C",
+    "#3DDC97",
+    "#F4506B",
+    "#5C6270",
+    "#9AA0AC",
+    "#2A2E38"
+  ],
+  "background": "#0F1115",
+  "foreground": "#F5F6F8",
+  "tableAccent": "#FF6B35",
+  "good": "#3DDC97",
+  "bad": "#F4506B",
+  "neutral": "#9AA0AC",
+  "visualStyles": {
+    "*": {
+      "*": {
+        "background": [{ "color": { "solid": { "color": "#1A1D24" } } }],
+        "border": [{ "show": true, "color": { "solid": { "color": "#2A2E38" } } }]
+      }
+    }
+  }
+}
