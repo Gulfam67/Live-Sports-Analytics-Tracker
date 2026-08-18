@@ -7,3 +7,6 @@
 2026-08-10 11:02:40 | fetched=500 | inserted=400
 2026-08-10 11:06:32 | fetched=1322 | inserted=822
 2026-08-13 10:46:24 | fetched=0 | inserted=0
+2026-08-16 12:24:17 | fetched=0 | inserted=0
+2026-08-17 11:43:34 | fetched=0 | inserted=0
+2026-08-18 11:41:00 | fetched=0 | inserted=0

@@ -249,3 +249,71 @@
 - Cross-filtering is actually a feature worth highlighting in the
   README/demo: clicking a team in the table highlights their bars in
   both charts automatically, no extra code needed -- built into Power BI.
+
+  ## Phase 6 — Proper data model: Teams dimension table
+- Initial attempt to relate tables directly on `team` (e.g.
+  home_away_split <-> rolling_form) produced a "many-to-many" cardinality
+  warning from Power BI, since neither table has a unique team column --
+  every table just repeats team names across many rows.
+- Fixed by building a proper `Teams` dimension table (DAX: DISTINCT +
+  UNION + SELECTCOLUMNS across all 3 source tables) containing exactly
+  30 unique team names, then relating each source table to Teams as
+  "many-to-one" -- Teams as the single "one" side, everything else
+  as "many".
+- This is a basic star-schema pattern: a small dimension table (Teams)
+  that fact/detail tables relate to, rather than tables relating
+  directly to each other. Cleaner, more predictable filter propagation
+  than many-to-many relationships, and the textbook-correct approach
+  for this kind of "same entity appears in multiple tables" situation.
+
+  ## Phase 6 — DAX debugging: ALLEXCEPT vs LASTDATE for "latest value per group"
+- Original Current Form measure (using CALCULATE + ALLEXCEPT on
+  rolling_form[team]) worked correctly on Page 1, where the filter
+  context came directly from a chart axis on rolling_form[team].
+- Same measure returned (Blank) on Page 2, where the filter instead
+  came from a slicer on a separate Teams dimension table, propagating
+  into rolling_form via a relationship -- ALLEXCEPT only preserves
+  filters directly on the named column, not ones arriving indirectly
+  through a relationship from a different table.
+- First fix attempt (ALLEXCEPT(rolling_form, Teams[team])) failed with
+  a DAX error: ALLEXCEPT's table argument and column argument must
+  belong to the same table.
+- Real fix: replaced the whole ALLEXCEPT-based approach with LASTDATE(),
+  a DAX time-intelligence function that finds the latest date within
+  whatever filter context is currently active, regardless of which
+  table/relationship that context came from. Simpler and more robust
+  than manually managing filter removal with ALLEXCEPT.
+- Lesson: when a measure needs to work correctly across multiple pages
+  with different filter sources (chart axis vs. slicer vs. relationship),
+  prefer DAX functions that respect "current filter context" generically
+  (ALLSELECTED, LASTDATE, etc.) over ones that require explicitly naming
+  which column's filter to preserve.
+
+  ## Phase 6 — Date hierarchy bug on line chart
+- Power BI auto-expands date fields into a Year/Quarter/Month/Day
+  hierarchy by default when dragged onto an axis. Left at the "Year"
+  level, the scoring trend chart only had 2 X-axis points (2025, 2026),
+  producing a meaningless straight diagonal line instead of a real
+  season-long trend.
+- Fixed by removing the hierarchy levels (Year/Quarter/Month/Day) from
+  the X-axis well, leaving only the raw `date` field -- restores one
+  point per actual game date and the correct noisy/bumpy trend shape.
+- Good general lesson: always sanity-check a new chart's shape against
+  known characteristics of the underlying data (e.g. "this should be
+  noisy, not perfectly smooth") rather than assuming a rendered chart
+  is automatically correct just because it didn't error.
+
+  ## Phase 6 — Page 2 complete: Team Deep-Dive
+- Built team selector slicer (on the Teams dimension table), 4 KPI
+  cards (Current Form, Home/Away/Overall Win %), 10-game scoring trend
+  line chart, and a sortable game log table -- all correctly filtered
+  by the slicer thanks to the Teams relationship fix from earlier.
+- Hit the same "date auto-expands into Year/Quarter/Month/Day hierarchy"
+  bug twice (once on the line chart, once on the table) before turning
+  off Power BI's "Auto date/time" option globally (File > Options >
+  Current File > Data Load) to stop it happening on every new date
+  field going forward.
+- General lesson reinforced twice: fields representing "one value per
+  row" (dates, pre-computed per-game stats) need "Don't summarize" or
+  raw/ungrouped treatment in detail visuals -- Power BI's default
+  aggregation will silently group things you didn't intend otherwise.
